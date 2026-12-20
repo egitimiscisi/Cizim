@@ -104,7 +104,7 @@
     display: grid; gap: 10px; }
   .sheet-body h2 { margin: 0; font: 600 19px/1.2 ui-serif, "New York", Georgia, serif; }
   .sheet-body p { margin: 0; color: var(--muted); font-size: 14px; }
-  .sheet-body input[type="password"] { width: 100%; min-height: 48px; padding: 0 12px; font: 16px -apple-system, system-ui, sans-serif;
+  .sheet-body input[type="url"] { width: 100%; min-height: 48px; padding: 0 12px; font: 16px -apple-system, system-ui, sans-serif;
     font-family: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line);
     border-radius: var(--radius); }
   .hidden { display: none !important; }
@@ -153,9 +153,9 @@
 
 <div class="sheet" id="sheet">
   <div class="sheet-body">
-    <h2>OpenAI API anahtarı</h2>
-    <p>Anahtar yalnızca bu telefonda saklanır. platform.openai.com adresinden alabilirsin.</p>
-    <input type="password" id="keyInput" placeholder="sk-..." autocomplete="off" autocapitalize="off" autocorrect="off">
+    <h2>Cloudflare adresi</h2>
+    <p>Cloudflare Worker adresini yapıştır (https://...workers.dev). Adres yalnızca bu telefonda saklanır.</p>
+    <input type="url" id="keyInput" placeholder="https://cizim.kullanici.workers.dev" autocomplete="off" autocapitalize="off" autocorrect="off">
     <div class="row">
       <button class="btn" id="keyCancel">Vazgeç</button>
       <button class="btn" id="keySave" style="background:var(--blue);color:var(--blue-ink);border-color:var(--blue)">Kaydet</button>
@@ -252,13 +252,13 @@
   $('backBtn').onclick = () => setMode('sketch');
 
   /* ---------- API anahtarı ---------- */
-  const getKey = () => { try { return localStorage.getItem('oai_key') || ''; } catch { return ''; } };
+  const getKey = () => { try { return localStorage.getItem('cf_url') || ''; } catch { return ''; } };
   function openSheet() { $('keyInput').value = getKey(); $('sheet').classList.add('on'); }
   function closeSheet() { $('sheet').classList.remove('on'); }
   $('settingsBtn').onclick = openSheet;
   $('keyCancel').onclick = closeSheet;
   $('keySave').onclick = () => {
-    try { localStorage.setItem('oai_key', $('keyInput').value.trim()); } catch {}
+    try { localStorage.setItem('cf_url', $('keyInput').value.trim()); } catch {}
     closeSheet();
   };
   $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
@@ -267,52 +267,65 @@
   function showError(msg) { $('error').textContent = msg || ''; }
   function setBusy(b) { busy = b; $('busy').classList.toggle('on', b); $('goBtn').disabled = b; }
 
+  let desc = '';
+  const toB64 = (blob) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1]);
+    r.onerror = rej;
+    r.readAsDataURL(blob);
+  });
+  const to512 = (src) => new Promise((res) => {
+    const make = (img) => {
+      const c = document.createElement('canvas'); c.width = c.height = 512;
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 512, 512);
+      x.drawImage(img, 0, 0, 512, 512);
+      c.toBlob(res, 'image/png');
+    };
+    if (src instanceof HTMLCanvasElement) return make(src);
+    const img = new Image();
+    img.onload = () => make(img);
+    img.src = URL.createObjectURL(src);
+  });
+
   $('goBtn').onclick = async () => {
     showError('');
-    const key = getKey();
-    if (!key) { openSheet(); return; }
+    const url = getKey();
+    if (!url) { openSheet(); return; }
 
     const extra = $('prompt').value.trim();
-    let blob, instruction;
+    let blob, strength;
     if (mode === 'sketch') {
       if (!strokes.length) { showError('Önce bir şey çiz.'); return; }
-      blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
-      instruction = 'Bu elle çizilmiş eskizi fotogerçekçi bir görüntüye dönüştür. Çizimin şeklini, oranlarını ve yerleşimini koru; gerçek malzeme, ışık ve gölge ekle. İstekler: ' + extra;
+      blob = await to512(cv);
+      desc = extra;
+      strength = 0.85;
     } else {
       if (!resultBlob) return;
       if (!extra) { showError('Ne değişmesini istediğini yaz.'); return; }
-      blob = resultBlob;
-      instruction = 'Bu görüntüyü aşağıdaki isteklere göre düzenle, istenmeyen her şeyi aynen koru: ' + extra;
+      blob = await to512(resultBlob);
+      desc = desc ? desc + ', ' + extra : extra;
+      strength = 0.5;
     }
-
-    const fd = new FormData();
-    fd.append('model', 'gpt-image-1');
-    fd.append('prompt', instruction);
-    fd.append('size', '1024x1024');
-    fd.append('quality', 'medium');
-    fd.append('image', blob, 'image.png');
 
     setBusy(true);
     try {
-      const res = await fetch('https://api.openai.com/v1/images/edits', {
+      const res = await fetch(url, {
         method: 'POST',
-        headers: { Authorization: 'Bearer ' + key },
-        body: fd
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: await toB64(blob), prompt: desc, strength })
       });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error((json.error && json.error.message) || ('Sunucu hatası (' + res.status + ').'));
-      const b64 = json.data && json.data[0] && json.data[0].b64_json;
-      if (!b64) throw new Error('Gelen görüntü okunamadı.');
-      const bin = atob(b64), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      resultBlob = new Blob([bytes], { type: 'image/png' });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error || ('Sunucu hatası (' + res.status + ').'));
+      }
+      resultBlob = await res.blob();
       const old = $('resultImg').src;
       $('resultImg').src = URL.createObjectURL(resultBlob);
       if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
       $('prompt').value = '';
       setMode('result');
     } catch (err) {
-      showError(err.message || 'Bir şeyler ters gitti. İnternet bağlantını kontrol et.');
+      showError(err.message || 'Bağlantı kurulamadı. Adresi ve interneti kontrol et.');
     } finally {
       setBusy(false);
       setMode(mode);
