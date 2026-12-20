@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Çizimden Gerçeğe">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#e9edee">
+<title>Çizimden Gerçeğe</title>
+<link rel="apple-touch-icon" id="touchIcon">
+<style>
+  :root {
+    --paper: #e9edee;
+    --card: #f7f9f9;
+    --ink: #1f272b;
+    --muted: #5d6b72;
+    --line: #c5ced2;
+    --blue: #1f4fa3;
+    --blue-ink: #ffffff;
+    --red: #b3342b;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #151a1d;
+      --card: #1f262a;
+      --ink: #e6ecee;
+      --muted: #93a2a9;
+      --line: #364248;
+      --blue: #6f97e6;
+      --blue-ink: #0f1a2e;
+      --red: #ec7a70;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  body {
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+             calc(env(safe-area-inset-bottom, 0px) + 16px) env(safe-area-inset-left, 0px);
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 12px 14px 0; display: grid; gap: 12px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; }
+  h1 { margin: 0; font: 600 22px/1.2 ui-serif, "New York", Georgia, serif; letter-spacing: .1px; }
+  .icon-btn { width: 44px; height: 44px; border: 1px solid var(--line); background: var(--card);
+    border-radius: var(--radius); color: var(--ink); font-size: 18px; }
+
+  .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--card);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--muted); font: 600 15px -apple-system, system-ui, sans-serif;
+    font-family: inherit; padding: 10px; border-radius: 7px; }
+  .seg button[aria-pressed="true"] { background: var(--blue); color: var(--blue-ink); }
+
+  .stage { position: relative; aspect-ratio: 1 / 1; width: 100%; background: #fff;
+    border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .stage canvas, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage canvas { touch-action: none; cursor: crosshair; }
+  .stage img { object-fit: contain; background: #fff; }
+  /* Çizim kılavuzu: sadece ekranda görünür, dışa aktarılan resme girmez */
+  .grid { position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(circle, rgba(31,79,163,.22) 1px, transparent 1.4px);
+    background-size: 24px 24px; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
+    padding: 24px; color: #5d6b72; }
+  .busy { position: absolute; inset: 0; display: none; place-items: center; background: rgba(15,20,24,.55);
+    color: #fff; text-align: center; padding: 20px; }
+  .busy.on { display: grid; }
+  .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.35);
+    border-top-color: #fff; animation: spin .8s linear infinite; margin: 0 auto 10px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+  .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tools .btn { flex: 0 0 auto; }
+  .btn { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); background: var(--card);
+    color: var(--ink); border-radius: var(--radius); font: 600 15px -apple-system, system-ui, sans-serif; font-family: inherit; }
+  .btn[aria-pressed="true"] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); color: var(--blue); }
+  .btn.danger { color: var(--red); }
+  .btn:disabled { opacity: .45; }
+  input[type="color"] { width: 44px; height: 44px; padding: 3px; border: 1px solid var(--line);
+    background: var(--card); border-radius: var(--radius); }
+  .size { flex: 1 1 110px; min-width: 110px; accent-color: var(--blue); }
+
+  textarea { width: 100%; min-height: 84px; resize: vertical; padding: 12px; font: 16px/1.4 -apple-system, system-ui, sans-serif;
+    font-family: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+    border-radius: var(--radius); }
+  textarea:focus, input:focus-visible, button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+  .primary { width: 100%; min-height: 52px; border: 0; border-radius: var(--radius);
+    background: var(--blue); color: var(--blue-ink); font: 700 17px -apple-system, system-ui, sans-serif; font-family: inherit; }
+  .primary:disabled { opacity: .5; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .error { color: var(--red); font-size: 14px; min-height: 1.2em; margin: 0; }
+
+  .sheet { position: fixed; inset: 0; background: rgba(10,14,16,.55); display: none;
+    align-items: flex-end; justify-content: center; z-index: 10; }
+  .sheet.on { display: flex; }
+  .sheet-body { width: 100%; max-width: 560px; background: var(--card); color: var(--ink);
+    border-radius: 16px 16px 0 0; padding: 18px 16px calc(env(safe-area-inset-bottom, 0px) + 18px);
+    display: grid; gap: 10px; }
+  .sheet-body h2 { margin: 0; font: 600 19px/1.2 ui-serif, "New York", Georgia, serif; }
+  .sheet-body p { margin: 0; color: var(--muted); font-size: 14px; }
+  .sheet-body input[type="password"] { width: 100%; min-height: 48px; padding: 0 12px; font: 16px -apple-system, system-ui, sans-serif;
+    font-family: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line);
+    border-radius: var(--radius); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Çizimden Gerçeğe</h1>
+    <button class="icon-btn" id="settingsBtn" aria-label="Ayarlar">⚙︎</button>
+  </header>
+
+  <div class="seg" role="group" aria-label="Görünüm">
+    <button id="tabSketch" aria-pressed="true">Çizim</button>
+    <button id="tabResult" aria-pressed="false">Sonuç</button>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="cv" width="1024" height="1024"></canvas>
+    <div class="grid" id="grid"></div>
+    <img id="resultImg" class="hidden" alt="Gerçekçi sonuç">
+    <div class="empty hidden" id="empty">Henüz sonuç yok.<br>Çiz, isteğini yaz, “Gerçekçi Yap”a dokun.</div>
+    <div class="busy" id="busy"><div><div class="spinner"></div>Hazırlanıyor, yarım dakika kadar sürebilir…</div></div>
+  </div>
+
+  <div class="tools" id="tools">
+    <button class="btn" id="penBtn" aria-pressed="true">Kalem</button>
+    <button class="btn" id="eraserBtn" aria-pressed="false">Silgi</button>
+    <input type="color" id="color" value="#1f272b" aria-label="Renk">
+    <input type="range" class="size" id="size" min="2" max="30" value="6" aria-label="Kalınlık">
+    <button class="btn" id="undoBtn">Geri al</button>
+    <button class="btn danger" id="clearBtn">Temizle</button>
+  </div>
+
+  <div class="row hidden" id="resultTools">
+    <button class="btn" id="saveBtn">Kaydet / Paylaş</button>
+    <button class="btn" id="backBtn">Çizime dön</button>
+  </div>
+
+  <textarea id="prompt" aria-label="İstekler"
+    placeholder="Örn: ceviz kaplama, mat beyaz tezgah, altın kulplar, modern mutfak"></textarea>
+
+  <button class="primary" id="goBtn">Gerçekçi Yap</button>
+  <p class="error" id="error" role="alert"></p>
+</main>
+
+<div class="sheet" id="sheet">
+  <div class="sheet-body">
+    <h2>OpenAI API anahtarı</h2>
+    <p>Anahtar yalnızca bu telefonda saklanır. platform.openai.com adresinden alabilirsin.</p>
+    <input type="password" id="keyInput" placeholder="sk-..." autocomplete="off" autocapitalize="off" autocorrect="off">
+    <div class="row">
+      <button class="btn" id="keyCancel">Vazgeç</button>
+      <button class="btn" id="keySave" style="background:var(--blue);color:var(--blue-ink);border-color:var(--blue)">Kaydet</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const S = 1024;
+  const cv = $('cv'), ctx = cv.getContext('2d');
+  let strokes = [], cur = null;
+  let tool = 'pen';
+  let mode = 'sketch';
+  let resultBlob = null;
+  let busy = false;
+
+  /* ---------- Çizim ---------- */
+  function clearWhite() { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, S, S); }
+  function style(s) {
+    ctx.strokeStyle = s.color; ctx.fillStyle = s.color; ctx.lineWidth = s.size;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  }
+  function dot(s, p) { style(s); ctx.beginPath(); ctx.arc(p.x, p.y, s.size / 2, 0, Math.PI * 2); ctx.fill(); }
+  function seg(s, a, b) { style(s); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  function redraw() {
+    clearWhite();
+    for (const s of strokes) {
+      if (s.pts.length === 1) dot(s, s.pts[0]);
+      else for (let i = 1; i < s.pts.length; i++) seg(s, s.pts[i - 1], s.pts[i]);
+    }
+  }
+  function pos(e) {
+    const r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * S / r.width, y: (e.clientY - r.top) * S / r.height };
+  }
+  cv.addEventListener('pointerdown', (e) => {
+    if (busy) return;
+    e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+    const size = +$('size').value * (tool === 'eraser' ? 3 : 1);
+    cur = { color: tool === 'eraser' ? '#ffffff' : $('color').value, size, pts: [pos(e)] };
+    strokes.push(cur);
+    dot(cur, cur.pts[0]);
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!cur) return;
+    e.preventDefault();
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of (events.length ? events : [e])) {
+      const p = pos(ev), prev = cur.pts[cur.pts.length - 1];
+      cur.pts.push(p);
+      seg(cur, prev, p);
+    }
+  });
+  const end = () => { cur = null; };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+
+  $('undoBtn').onclick = () => { strokes.pop(); redraw(); };
+  $('clearBtn').onclick = () => { if (strokes.length && confirmClear()) { strokes = []; redraw(); } };
+  function confirmClear() { return true; }
+  clearWhite();
+
+  function setTool(t) {
+    tool = t;
+    $('penBtn').setAttribute('aria-pressed', t === 'pen');
+    $('eraserBtn').setAttribute('aria-pressed', t === 'eraser');
+  }
+  $('penBtn').onclick = () => setTool('pen');
+  $('eraserBtn').onclick = () => setTool('eraser');
+
+  /* ---------- Görünüm değiştirme ---------- */
+  function setMode(m) {
+    mode = m;
+    const sketch = m === 'sketch';
+    $('tabSketch').setAttribute('aria-pressed', sketch);
+    $('tabResult').setAttribute('aria-pressed', !sketch);
+    cv.classList.toggle('hidden', !sketch);
+    $('grid').classList.toggle('hidden', !sketch);
+    $('resultImg').classList.toggle('hidden', sketch || !resultBlob);
+    $('empty').classList.toggle('hidden', sketch || !!resultBlob);
+    $('tools').classList.toggle('hidden', !sketch);
+    $('resultTools').classList.toggle('hidden', sketch || !resultBlob);
+    $('goBtn').textContent = sketch ? 'Gerçekçi Yap' : 'Sonucu Düzenle';
+    $('prompt').placeholder = sketch
+      ? 'Örn: ceviz kaplama, mat beyaz tezgah, altın kulplar, modern mutfak'
+      : 'Örn: kulpları siyah yap, tezgahı mermer yap';
+    $('goBtn').disabled = !sketch && !resultBlob;
+  }
+  $('tabSketch').onclick = () => setMode('sketch');
+  $('tabResult').onclick = () => setMode('result');
+  $('backBtn').onclick = () => setMode('sketch');
+
+  /* ---------- API anahtarı ---------- */
+  const getKey = () => { try { return localStorage.getItem('oai_key') || ''; } catch { return ''; } };
+  function openSheet() { $('keyInput').value = getKey(); $('sheet').classList.add('on'); }
+  function closeSheet() { $('sheet').classList.remove('on'); }
+  $('settingsBtn').onclick = openSheet;
+  $('keyCancel').onclick = closeSheet;
+  $('keySave').onclick = () => {
+    try { localStorage.setItem('oai_key', $('keyInput').value.trim()); } catch {}
+    closeSheet();
+  };
+  $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) closeSheet(); });
+
+  /* ---------- Render ---------- */
+  function showError(msg) { $('error').textContent = msg || ''; }
+  function setBusy(b) { busy = b; $('busy').classList.toggle('on', b); $('goBtn').disabled = b; }
+
+  $('goBtn').onclick = async () => {
+    showError('');
+    const key = getKey();
+    if (!key) { openSheet(); return; }
+
+    const extra = $('prompt').value.trim();
+    let blob, instruction;
+    if (mode === 'sketch') {
+      if (!strokes.length) { showError('Önce bir şey çiz.'); return; }
+      blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+      instruction = 'Bu elle çizilmiş eskizi fotogerçekçi bir görüntüye dönüştür. Çizimin şeklini, oranlarını ve yerleşimini koru; gerçek malzeme, ışık ve gölge ekle. İstekler: ' + extra;
+    } else {
+      if (!resultBlob) return;
+      if (!extra) { showError('Ne değişmesini istediğini yaz.'); return; }
+      blob = resultBlob;
+      instruction = 'Bu görüntüyü aşağıdaki isteklere göre düzenle, istenmeyen her şeyi aynen koru: ' + extra;
+    }
+
+    const fd = new FormData();
+    fd.append('model', 'gpt-image-1');
+    fd.append('prompt', instruction);
+    fd.append('size', '1024x1024');
+    fd.append('quality', 'medium');
+    fd.append('image', blob, 'image.png');
+
+    setBusy(true);
+    try {
+      const res = await fetch('https://api.openai.com/v1/images/edits', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key },
+        body: fd
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error((json.error && json.error.message) || ('Sunucu hatası (' + res.status + ').'));
+      const b64 = json.data && json.data[0] && json.data[0].b64_json;
+      if (!b64) throw new Error('Gelen görüntü okunamadı.');
+      const bin = atob(b64), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      resultBlob = new Blob([bytes], { type: 'image/png' });
+      const old = $('resultImg').src;
+      $('resultImg').src = URL.createObjectURL(resultBlob);
+      if (old && old.startsWith('blob:')) URL.revokeObjectURL(old);
+      $('prompt').value = '';
+      setMode('result');
+    } catch (err) {
+      showError(err.message || 'Bir şeyler ters gitti. İnternet bağlantını kontrol et.');
+    } finally {
+      setBusy(false);
+      setMode(mode);
+    }
+  };
+
+  /* ---------- Kaydet / Paylaş ---------- */
+  $('saveBtn').onclick = async () => {
+    if (!resultBlob) return;
+    const file = new File([resultBlob], 'render.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });
+      } else {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(resultBlob); a.download = 'render.png'; a.click();
+      }
+    } catch (e) { /* paylaşım iptal edildi */ }
+  };
+
+  /* ---------- Ana Ekran simgesi ---------- */
+  (function makeIcon() {
+    const c = document.createElement('canvas'); c.width = c.height = 180;
+    const x = c.getContext('2d');
+    x.fillStyle = '#1f4fa3'; x.fillRect(0, 0, 180, 180);
+    x.strokeStyle = '#fff'; x.lineWidth = 7; x.lineCap = 'round'; x.lineJoin = 'round';
+    x.strokeRect(46, 52, 88, 76);
+    x.beginPath(); x.moveTo(46, 90); x.lineTo(134, 90); x.moveTo(90, 52); x.lineTo(90, 128); x.stroke();
+    $('touchIcon').href = c.toDataURL('image/png');
+  })();
+
+  setMode('sketch');
+})();
+</script>
+</body>
+</html>
